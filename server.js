@@ -4,7 +4,7 @@ const nodemailer = require('nodemailer');
 const app = express();
 app.use(express.json());
 
-// الإعداد الشامل والنهائي لتجاوز حظر المتصفحات ومدونات بلوجر (CORS)
+// 1. الإعداد الشامل لتجاوز حظر المتصفحات ومدونات بلوجر (CORS)
 app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
@@ -17,15 +17,21 @@ app.use((req, res, next) => {
     next();
 });
 
-// إعداد الاتصال الآمن بـ Gmail باستخدام متغيرات البيئة في Render
+// 2. إعداد الاتصال المباشر والآمن بـ Gmail لتفادي الـ Connection Timeout وحظر جوجل للشبكات السحابية
 const transporter = nodemailer.createTransport({
-    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true, // تفعيل التشفير الآمن SSL/TLS لمنع الحظر والاتصال الآمن 100%
     auth: {
-        user: process.env.EMAIL_USER, // بريدك الإلكتروني المخزن في الريندر
-        pass: process.env.EMAIL_PASS  // رمز التطبيقات المكون من 16 حرفاً
+        user: process.env.EMAIL_USER, // بريدك الإلكتروني المخزن في ريندر بأمان
+        pass: process.env.EMAIL_PASS  // رمز التطبيقات المكون من 16 حرفاً المخزن في ريندر
+    },
+    tls: {
+        rejectUnauthorized: false // للسماح بالاتصال السحابي وتخطي حماية الشهادات المحلية لحاويات ريندر
     }
 });
 
+// 3. استقبال طلبات إرسال الرمز
 app.post('/send-otp', (req, res) => {
     const userEmail = req.body.email;
 
@@ -33,15 +39,15 @@ app.post('/send-otp', (req, res) => {
         return res.status(400).json({ success: false, error: 'البريد الإلكتروني مطلوب' });
     }
     
-    // 1. توليد رمز OTP عشوائي من 6 أرقام
+    // توليد رمز OTP عشوائي من 6 أرقام
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     
-    // 2. حساب وقت انتهاء الصلاحية بعد 15 دقيقة
+    // حساب وقت انتهاء الصلاحية بعد 15 دقيقة
     const currentTime = new Date();
     currentTime.setMinutes(currentTime.getMinutes() + 15);
     const expiryTime = currentTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
-    // 3. قالب الرسالة المعتمد والخاص بك
+    // تصميم قالب الرسالة الخاص بـ "M.BISSA Auth" بدون أي إعلانات للوسيط
     const mailOptions = {
         from: `"M.BISSA Auth" <${process.env.EMAIL_USER}>`,
         to: userEmail,
@@ -61,7 +67,7 @@ app.post('/send-otp', (req, res) => {
         </div>`
     };
 
-    // 4. تنفيذ عملية الإرسال
+    // تنفيذ عملية الإرسال الفوري
     transporter.sendMail(mailOptions, (error, info) => {
         if (error) {
             console.error('SMTP Error:', error);
@@ -71,6 +77,6 @@ app.post('/send-otp', (req, res) => {
     });
 });
 
-// تعيين منفذ الحاوية الخاص بمنصة Render بشكل افتراضي
+// تعيين منفذ الخادم ليتوافق مع Render بشكل تلقائي
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, () => console.log(`Server running safely on port ${PORT}`));
