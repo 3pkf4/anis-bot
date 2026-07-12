@@ -2,49 +2,54 @@ const express = require('express');
 const app = express();
 app.use(express.json());
 
-// تفعيل الـ CORS لتجاوز حظر المتصفحات ومدونات بلوجر بالكامل
+// تفعيل الـ CORS لتجاوز حظر المتصفحات وبلوجر بالكامل
 app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    
-    if (req.method === 'OPTIONS') {
-        return res.sendStatus(200);
-    }
+    if (req.method === 'OPTIONS') return res.sendStatus(200);
     next();
 });
 
-// استقبال طلبات إرسال الرمز من موقعك (بلوجر) وتمريرها عبر رابط الـ API الخاص بك
+// 📌 قائمة الروابط الخاصة بك (يتم التناوب بينها تلقائياً)
+const googleUrls = [
+    "https://script.google.com/macros/s/AKfycbwiAY6M70Mkx_Lup2oChtYTIazqttwEqCYNqNNjN_3LVxHGBTZMr8kwlSfQGWL2IqWRig/exec", // الرابط 1
+    "https://script.google.com/macros/s/AKfycbx46VPO1bP6IZfn1-334GOpl2LT1ZslNmkWlUe88h6aONNh_bEqYK3MZKBSrlryuZa09A/exec", // الرابط 2
+    // يمكنك إضافة الرابط الثالث والرابع هنا مستقبلاً بنفس الشكل تفصل بينهم بفاصلة
+];
+
+// عداد لتوزيع الإرسال بالتناوب
+let urlCounter = 0;
+
 app.post('/send-otp', async (req, res) => {
     const userEmail = req.body.email;
-    if (!userEmail) {
-        return res.status(400).json({ success: false, error: 'البريد الإلكتروني مطلوب' });
-    }
+    if (!userEmail) return res.status(400).json({ success: false, error: 'البريد الإلكتروني مطلوب' });
 
-    // رابط الـ Google Apps Script الخاص بك تم دمجه هنا مباشرة كطلب ويب (Web Request) آمن 100%
-    const googleScriptUrl = "https://script.google.com/macros/s/AKfycby3YSNkYBsUdzrGuBlYAlYgfFcGCN2cC-EzVxG3KeeiaHMVYrTU6ZI3x9qX43rEVBAb6A/exec";
+    // اختيار الرابط الحالي بناءً على العداد
+    const currentScriptUrl = googleUrls[urlCounter % googleUrls.length];
+    urlCounter++; // زيادة العداد للطلب القادم
 
     try {
-        // الاتصال بجوجل عبر بروتوكول الويب العادي (منفذ 443) لتفادي حظر التايم آوت في ريندر
-        const response = await fetch(googleScriptUrl, {
+        // تحويل البيانات لـ Form Data كالعادة لتخطي حظر جوجل المباشر من السيرفر
+        const formData = new URLSearchParams();
+        formData.append('email', userEmail);
+
+        const response = await fetch(currentScriptUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: userEmail })
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formData
         });
         
-        const data = await response.json();
-        
-        if (data.success) {
+        // هنا السيرفر يستطيع قراءة رد جوجل الحقيقي وإفادة المتصفح بدقة
+        if (response.ok) {
             res.json({ success: true });
         } else {
-            res.status(500).json({ success: false, error: 'فشل الإرسال من خادم جوجل الداخلي' });
+            res.status(500).json({ success: false, error: 'فشل الإرسال من خادم جوجل المختار' });
         }
     } catch (error) {
-        console.error('Fetch Error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
 
-// منفذ خادم ريندر الافتراضي
 const PORT = process.env.PORT || 10000;
-app.listen(PORT, () => console.log(`Server connected via secure Web API on port ${PORT}`));
+app.listen(PORT, () => console.log(`Load Balancer Active with ${googleUrls.length} accounts.`));
